@@ -150,6 +150,8 @@ def is_image_concurrency_error(error: BaseException) -> bool:
 IMAGE_TOOL_INSTRUCTION = "请使用图片生成工具，按下面的要求生成一张图片，不要只用文字回答。\n\n"
 _UPLOAD_LIMIT_WAIT_RE = re.compile(r"请\s*(\d+)\s*(分钟|小时|天)")
 _UPLOAD_LIMIT_UNIT_SECS = {"分钟": 60, "小时": 3600, "天": 86400}
+# 账号答复自己在这个对话里不能画图，措辞每次不同：“无法在此对话中直接生成或编辑图片”“当前聊天中无法直接生成图片”。
+_IMAGE_UNAVAILABLE_RE = re.compile(r"(对话|聊天)中无法直接生成|无法在此(对话|聊天)中直接生成")
 
 
 def upload_limit_cooldown_secs(error: BaseException) -> float | None:
@@ -1299,7 +1301,7 @@ def stream_image_outputs(
         # 上游没有走画图，也没有任何回复：轮询等不到图，直接失败。
         raise ImageGenerationError("上游没有生成图片，也没有返回任何内容，请重试。", conversation_id=conversation_id)
     if (
-        "无法在此对话中直接生成或编辑图片" in message
+        _IMAGE_UNAVAILABLE_RE.search(message)
         and not file_ids and not sediment_ids and not should_poll_for_image
     ):
         # 这个账号当前不能画图：不是内容审核拒绝，交给上层换账号重试。
